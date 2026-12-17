@@ -1,0 +1,59 @@
+MUTUAL FUND ANALYSIS — DATA QUALITY & AMFI VALIDATION REPORT
+========================================================================
+
+1. DATASET INVENTORY (10 PROVIDED RAW CSV FILES)
+------------------------------------------------------------------------
+- 01_fund_master (1788499983024-b042c300-01_fund_master.csv): shape=(40, 15) | notes: Date/period columns stored as string/object (need parsing): launch_date
+- 02_nav_history (1788499983331-4389156d-02_nav_history.csv): shape=(46000, 3) | notes: Date/period columns stored as string/object (need parsing): date
+- 03_aum_by_fund_house (1788499984134-b0cbf625-03_aum_by_fund_house.csv): shape=(90, 5) | notes: Date/period columns stored as string/object (need parsing): date
+- 04_monthly_sip_inflows (1788499984405-d702a6c6-04_monthly_sip_inflows.csv): shape=(48, 6) | notes: Missing values: yoy_growth_pct=12; Date/period columns stored as string/object (need parsing): month
+- 05_category_inflows (1788499984721-4b860901-05_category_inflows.csv): shape=(144, 3) | notes: Date/period columns stored as string/object (need parsing): month
+- 06_industry_folio_count (1788499985036-da4a0c4a-06_industry_folio_count.csv): shape=(21, 6) | notes: Date/period columns stored as string/object (need parsing): month
+- 07_scheme_performance (1788499985420-bb134abf-07_scheme_performance.csv): shape=(40, 19) | notes: Negative values in 'max_drawdown_pct': 40 rows (min=-33.5)
+- 08_investor_transactions (1788499980509-304c1255-08_investor_transactions.csv): shape=(32778, 13) | notes: Date/period columns stored as string/object (need parsing): transaction_date
+- 09_portfolio_holdings (1788499982117-e3d6ab98-09_portfolio_holdings.csv): shape=(322, 8) | notes: Date/period columns stored as string/object (need parsing): portfolio_date
+- 10_benchmark_indices (1788499982615-f9647ab2-10_benchmark_indices.csv): shape=(8050, 3) | notes: Date/period columns stored as string/object (need parsing): date
+
+2. AMFI CODE REFERENTIAL INTEGRITY (fund_master vs nav_history & other tables)
+------------------------------------------------------------------------
+- Unique AMFI codes in 01_fund_master       : 40 (rows=40)
+- Unique AMFI codes in 02_nav_history       : 40 (rows=46000)
+- Codes in fund_master present in nav_history: 40 / 40 (100.0%)
+- Codes in fund_master missing in nav_history: []
+- Orphan codes in nav_history not in master  : []
+- NAV records per scheme                     : min=1150, max=1150 (2022-01-03 to 2026-05-29)
+- Duplicate (amfi_code, date) in nav_history : 0
+- Non-positive NAV values (<= 0)             : 0
+- 07_scheme_performance code match           : 40 / 40 (expense_ratio mismatches=0, risk_category vs risk_grade mismatches=0)
+- 08_investor_transactions code match        : 40 / 40 master codes used; orphan tx codes=[]
+- 09_portfolio_holdings code match           : 34 / 40 master codes; orphan holding codes=[]
+- 6 codes absent from 09_portfolio_holdings  : [100025, 101208, 118636, 119120, 120507, 120844] (all 6 are Debt schemes — expected):
+    * 100025: HDFC Short Term Debt Fund - Regular - Growth (Debt / Short Duration)
+    * 101208: ABSL Liquid Fund - Regular - Growth (Debt / Liquid)
+    * 118636: Nippon India Gilt Securities Fund - Regular - Growth (Debt / Gilt)
+    * 119120: SBI Magnum Gilt Fund - Regular Plan - Growth (Debt / Gilt)
+    * 120507: ICICI Pru Liquid Fund - Regular - Growth (Debt / Liquid)
+    * 120844: Kotak Liquid Fund - Regular - Growth (Debt / Liquid)
+
+3. KEY SCHEMA & DOMAIN ANOMALIES IDENTIFIED
+------------------------------------------------------------------------
+- Date/period columns stored as strings: launch_date (01), date (02, 03, 10), month (04, 05, 06), transaction_date (08), portfolio_date (09). Convert with pd.to_datetime() in ETL.
+- 04_monthly_sip_inflows missing values: yoy_growth_pct has 12 NaNs (first 12 months 2022-01..2022-12, expected since YoY growth requires 12 prior months).
+- 06_industry_folio_count irregular cadence: 21 rows — quarterly in 2022-2024, plus extra monthly points in late 2024 and 2025 (2024-12, 2025-03, 2025-08, 2025-09, 2025-12).
+- Category column naming mismatch: 01_fund_master uses category ('Equity'/'Debt') + sub_category ('Large Cap', 'Gilt', etc.), whereas 07_scheme_performance uses category for the sub-category value and renames risk_category -> risk_grade.
+- 07_scheme_performance max_drawdown_pct: all 40 rows are negative (min=-33.5%), which is mathematically valid for drawdowns (sign convention).
+- 08_investor_transactions geography grouping: NCR cities under state='Delhi' include {'New Delhi': 966, 'Gurugram': 873, 'Noida': 838}.
+- 09_portfolio_holdings weight sums: per-scheme weight_pct sums range from 99.98% to 100.02% (rounding around 100%).
+- 03_aum_by_fund_house coverage: all 10 fund houses match 01_fund_master.
+- 10_benchmark_indices coverage: 7 indices x 1,150 dates (2022-01-03 to 2026-05-29), matching 02_nav_history.
+
+4. LIVE MFAPI.IN RECONCILIATION NOTE
+------------------------------------------------------------------------
+- live_nav_118632_nippon_large_cap.csv (code=118632, rows=3434): mfapi.in='Nippon India Large Cap Fund - Direct Plan - Growth Option' | fund_master='Nippon India Large Cap Fund - Regular - Growth'
+- live_nav_119092_axis_bluechip.csv (code=119092, rows=3700): mfapi.in='HDFC Money Market Fund - Direct Plan - Growth Option' | fund_master='Axis Bluechip Fund - Regular - Growth'
+- live_nav_119551_sbi_bluechip.csv (code=119551, rows=3371): mfapi.in='Aditya Birla Sun Life Banking & PSU Debt Fund - Direct Plan - IDCW-Re-investment' | fund_master='SBI Bluechip Fund - Regular Plan - Growth'
+- live_nav_120503_icici_bluechip.csv (code=120503, rows=3443): mfapi.in='Axis ELSS- Tax Saver Fund - Direct Plan - Growth Option' | fund_master='ICICI Pru Bluechip Fund - Regular - Growth'
+- live_nav_120841_kotak_bluechip.csv (code=120841, rows=3437): mfapi.in='Quant Mid Cap Fund - Direct Plan - Growth Option' | fund_master='Kotak Bluechip Fund - Regular - Growth'
+- live_nav_125497_hdfc_top_100_direct.csv (code=125497, rows=3228): mfapi.in='SBI SMALL CAP FUND - Direct Plan - Growth' | fund_master='HDFC Top 100 Fund - Direct Plan - Growth'
+
+SUMMARY CONCLUSION: Core referential integrity across all 10 provided CSVs is clean (40/40 AMFI codes validated in nav_history, 0 duplicates, 0 missing NAVs). Proceed to date parsing, schema standardization, and keeping live mfapi.in data separate from synthetic/curated fund_master codes where scheme names diverge.
